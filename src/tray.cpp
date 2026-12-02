@@ -202,7 +202,7 @@ void NotifyIcon(UINT msg, Icon& ic, UINT flags = NIF_ICON | NIF_TIP) {
     n.uFlags = flags | NIF_MESSAGE;
     n.uCallbackMessage = kMsgTray;
     n.hIcon = ic.icon ? ic.icon : g_appIcon;
-    wcscpy_s(n.szTip, ic.tip.c_str());
+    wcsncpy_s(n.szTip, ic.tip.c_str(), _TRUNCATE);  // a long name is cut, never an invalid-parameter crash
     Shell_NotifyIconW(msg, &n);
 }
 
@@ -212,8 +212,8 @@ void Balloon(Icon& ic, const std::wstring& title, const std::wstring& text) {
     n.hWnd = g_wnd;
     n.uID = ic.id;
     n.uFlags = NIF_INFO;
-    wcscpy_s(n.szInfoTitle, title.c_str());
-    wcscpy_s(n.szInfo, text.c_str());
+    wcsncpy_s(n.szInfoTitle, title.c_str(), _TRUNCATE);
+    wcsncpy_s(n.szInfo, text.c_str(), _TRUNCATE);
     n.dwInfoFlags = NIIF_WARNING;
     n.uTimeout = 10000;
     Shell_NotifyIconW(NIM_MODIFY, &n);
@@ -309,8 +309,11 @@ void UpdateIcons(const std::vector<DeviceStatus>& devices) {
                 if (s.key == ic.key) d = &s;
             if (!d) continue;
             if (d->percent >= 0 && d->percent < g_cfg->lowPercent && !d->charging) {
-                if (g_alerted[ic.key] >= g_cfg->lowPercent) {
-                    Balloon(ic, L"电量低", d->name + L" 电量 " + std::to_wstring(d->percent) + L"%");
+                // A device not seen before counts as "was fine": one that is already low when the app starts,
+                // or after the threshold menu cleared the history, warns once as well.
+                auto prev = g_alerted.find(ic.key);
+                if (prev == g_alerted.end() || prev->second >= g_cfg->lowPercent) {
+                    Balloon(ic, L"电量低", d->name.substr(0, 120) + L" 电量 " + std::to_wstring(d->percent) + L"%");
                 }
                 g_alerted[ic.key] = d->percent;
             } else {
@@ -354,29 +357,29 @@ void SetAutostart(bool on) {
     RegCloseKey(k);
 }
 
+constexpr UINT Checked(bool on) { return on ? MF_CHECKED : 0; }
+
 void ShowMenu() {
     POINT pt{};
     GetCursorPos(&pt);
     HMENU m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING, kIdRefresh, L"立即刷新");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING | MF_CHECKED, kIdLowestOnly, L"只显示电量最低的设备");
-    AppendMenuW(m, MF_STRING | MF_CHECKED, kIdBalloons, L"低电量气泡通知");
-    AppendMenuW(m, MF_STRING | MF_CHECKED, kIdTrayIcons, L"托盘图标也显示电量");
+    AppendMenuW(m, MF_STRING | Checked(g_cfg->lowestOnly), kIdLowestOnly, L"只显示电量最低的设备");
+    AppendMenuW(m, MF_STRING | Checked(g_cfg->balloons), kIdBalloons, L"低电量气泡通知");
+    AppendMenuW(m, MF_STRING | Checked(g_cfg->trayIcons), kIdTrayIcons, L"托盘图标也显示电量");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     // Which taskbars carry the battery strip.
     HMENU sub = CreateMenu();
-    UINT checked = g_cfg->taskbar == L"all" ? MF_CHECKED : 0;
-    AppendMenuW(sub, MF_STRING | checked, kIdMonitorBase, L"所有显示器的任务栏");
-    checked = g_cfg->taskbar == L"main" ? MF_CHECKED : 0;
-    AppendMenuW(sub, MF_STRING | checked, kIdMonitorBase + 1, L"仅主显示器");
+    AppendMenuW(sub, MF_STRING | Checked(g_cfg->taskbar == L"all"), kIdMonitorBase, L"所有显示器的任务栏");
+    AppendMenuW(sub, MF_STRING | Checked(g_cfg->taskbar == L"main"), kIdMonitorBase + 1, L"仅主显示器");
     std::vector<taskbar::MonitorOption> monitors = taskbar::Monitors();
     g_monitorIds.clear();
     if (!monitors.empty()) AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
     for (const auto& mo : monitors) {
         g_monitorIds.push_back(mo.id);
-        checked = g_cfg->taskbar == mo.id ? MF_CHECKED : 0;
-        AppendMenuW(sub, MF_STRING | checked, kIdMonitorBase + 2 + (int)g_monitorIds.size() - 1, (mo.label + L"的任务栏").c_str());
+        AppendMenuW(sub, MF_STRING | Checked(g_cfg->taskbar == mo.id), kIdMonitorBase + 2 + (int)g_monitorIds.size() - 1,
+                    (mo.label + L"的任务栏").c_str());
     }
     if (taskbar::MonitorCount() > (int)monitors.size() + 1)
         AppendMenuW(sub, MF_STRING | MF_DISABLED, 0, L"其他显示器：先在系统设置里开启“在所有显示器上显示任务栏”");
@@ -384,10 +387,9 @@ void ShowMenu() {
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     HMENU low = CreateMenu();
     for (int v : { 10, 15, 20, 30, 50 })
-        AppendMenuW(low, MF_STRING | (g_cfg->lowPercent == v ? MF_CHECKED : 0), kIdLowBase + v,
-                    (std::to_wstring(v) + L" %").c_str());
+        AppendMenuW(low, MF_STRING | Checked(g_cfg->lowPercent == v), kIdLowBase + v, (std::to_wstring(v) + L" %").c_str());
     AppendMenuW(m, MF_POPUP, (UINT_PTR)low, L"低电量阈值");
-    AppendMenuW(m, MF_STRING | MF_CHECKED, kIdAutostart, L"开机自启");
+    AppendMenuW(m, MF_STRING | Checked(AutostartEnabled()), kIdAutostart, L"开机自启");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, kIdOpenConfig, L"打开配置文件");
     AppendMenuW(m, MF_STRING, kIdExit, L"退出");
