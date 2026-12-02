@@ -5,6 +5,9 @@ rem disk (vswhere + the Tools\MSVC and Windows Kits folders); the tools are call
 rem vcvars64.bat is needed.
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
+rem Start from an empty object directory: a .cpp that was removed or renamed leaves an .obj behind,
+rem and the link step below takes every build\obj\*.obj.
+if exist build\obj rmdir /s /q build\obj
 if not exist build\obj mkdir build\obj
 set "PF86=%ProgramFiles(x86)%"
 

@@ -19,13 +19,24 @@ jobs:
         shell: cmd
         run: build.bat
 
+      # Every command returns non-zero when it fails, so a broken build, HID enumeration or renderer
+      # fails the job. (cmd only honours the last command's exit code: one step per command.) The images
+      # are 24-bit BMPs whatever name they are given.
+      - name: Smoke test (enumerate the HID collections)
+        shell: cmd
+        run: WirelessBatteryLite.exe --list
+
+      - name: Smoke test (one poll of every supported device)
+        shell: cmd
+        run: WirelessBatteryLite.exe --poll
+
       - name: Smoke test (render icons and taskbar strip to BMP)
         shell: cmd
-        run: WirelessBatteryLite.exe --icon-test build\icon-test-strip.png
+        run: WirelessBatteryLite.exe --icon-test build\icon-test.bmp
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: WirelessBatteryLite
           path: |
             WirelessBatteryLite.exe
-            build/icon-test-strip.*
+            build/icon-test*.bmp
