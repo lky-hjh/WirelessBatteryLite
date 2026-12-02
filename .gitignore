@@ -1,0 +1,17 @@
+# 本地上游参考副本（只读，不发布）
+/upstream/
+
+# 构建输出
+/build/
+*.exe
+*.obj
+*.res
+*.pdb
+*.bmp
+.vs/
+
+# 运行时生成的用户配置（首次启动自动生成）
+/WirelessBatteryLite.ini
+
+# 本地工作记录
+/.workbuddy/

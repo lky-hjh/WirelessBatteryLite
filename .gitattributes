@@ -1,0 +1,7 @@
+# 默认按平台自动处理行尾；批处理必须是 CRLF，否则 cmd 解析多行块会出问题。
+* text=auto
+*.bat text eol=crlf
+*.manifest text eol=crlf
+*.rc text eol=crlf
+*.png binary
+*.ico binary

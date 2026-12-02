@@ -1,0 +1,31 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      # Actions 固定到具体 commit（与上游一致）。
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Build WirelessBatteryLite.exe
+        shell: cmd
+        run: build.bat
+
+      - name: Smoke test (render icons and taskbar strip to BMP)
+        shell: cmd
+        run: WirelessBatteryLite.exe --icon-test build\icon-test-strip.png
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: WirelessBatteryLite
+          path: |
+            WirelessBatteryLite.exe
+            build/icon-test-strip.*
