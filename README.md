@@ -100,6 +100,21 @@ show=all                ; all = 所有显示器；main = 仅主显示器；显�
 
 GPL-3.0-or-later（继承自上游项目）。`src/hid.*`、各厂商驱动、`res/app.ico` 均来自上游，在此致谢。
 
+### 来源与修改说明
+
+本项目派生自 whfy2003/Wireless-Device-Battery-Monitor-Multi-language-ver-（GPL-3.0-or-later，它是 krisgfx9/Wireless-Device-Battery-Monitor 的 fork；原仓库已删除），基于其提交 `285d642`（v1.0.8，2026-11-18），于 2026-12 起修改而来。各文件情况：
+
+| 文件 | 相对上游 |
+|---|---|
+| `src/hid.cpp`、`src/platform_compat.h`、`src/drivers/{aula,generic,logitech,mchose,mchose_g3,mchose_modern,razer,royal_kludge}.cpp`、`res/app.ico` | 原样使用 |
+| `src/hid.h` | 小幅修改 |
+| `src/main.cpp`、`src/drivers/drivers.h`、`res/app.rc`、`res/app.manifest` | 基于上游文件重写 |
+| `src/drivers/kysona.cpp`、`src/drivers/atk_bitmouse.cpp` | 裁剪修改（只保留 ATK 接收器相关部分） |
+| `src/tray.*`、`src/taskbar.*` | 新写；`taskbar.cpp` 的挂载机制参考上游 `widget.cpp` |
+| 其余文件（`config.*`、`poller.*`、`device.h`、`bmp.h`、`registry.cpp`、`evision_keyboard.cpp`） | 新增 |
+
+与上游相比的取舍：去掉多语言、安装包、Linux 支持、HeadsetControl 集成和品牌主题，新增 ATK 鼠标 / ATK V75X / WOB Rainy75 驱动，见 `docs/LITE_PLAN.md`。本项目与上游作者无关联，未获得其背书。
+
 - [whfy2003/Wireless-Device-Battery-Monitor-Multi-language-ver-](https://github.com/whfy2003/Wireless-Device-Battery-Monitor-Multi-language-ver-) — 上游项目
 - [zzixxxx/Rainy75Desktop](https://github.com/zzixxxx/Rainy75Desktop) — Rainy75 电量查询协议参考
 - [HeyOkay/HaloBattery](https://github.com/HeyOkay/HaloBattery) — ATK V75X 键盘协议参考
