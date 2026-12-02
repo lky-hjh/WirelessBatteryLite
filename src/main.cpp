@@ -31,14 +31,38 @@ void UseParentConsole() {
     }
     if (!AttachConsole(ATTACH_PARENT_PROCESS)) return;
     SetConsoleOutputCP(CP_UTF8);
+#pragma warning(push)
+#pragma warning(disable : 4996)  // freopen_s cannot target stdout/stderr on MSVC (both expand to pointer expressions)
     freopen("CONOUT$", "w", stdout);
     freopen("CONOUT$", "w", stderr);
+#pragma warning(pop)
+}
+
+// When nothing reported a level, the products worth a driver are the ones with a vendor-defined
+// collection: either no driver knows them, or the device did not answer (asleep, another mode).
+void PrintCandidates() {
+    struct Cand {
+        USHORT vid, pid;
+        std::wstring name;
+    };
+    std::vector<Cand> cands;
+    for (const auto& c : EnumHid()) {
+        if (c.page() < 0xFF00) continue;
+        bool known = false;
+        for (const auto& k : cands) known = known || (k.vid == c.vid && k.pid == c.pid);
+        if (known) continue;
+        cands.push_back({ c.vid, c.pid, HidProduct(c) });
+    }
+    if (cands.empty()) return;
+    Print(L"no reading from these either (no driver yet, or the device did not answer) -- the candidates for a new driver:\n");
+    for (const auto& k : cands) Print(L"  " + Hex4(k.vid) + L":" + Hex4(k.pid) + L"  " + (k.name.empty() ? L"?" : k.name) + L"\n");
 }
 
 void PrintPoll() {
     std::vector<DeviceStatus> devices = PollAllDevices();
     if (devices.empty()) {
-        Print(L"no supported device found; run --list to see every HID collection\n");
+        Print(L"no supported device found\n");
+        PrintCandidates();
         return;
     }
     Config cfg = Config::Load(false);  // the same names and hide list as the tray app shows
@@ -76,6 +100,7 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (argc > 1) {
         UseParentConsole();
+        int rc = 0;  // 0 = done, 1 = the command ran and failed, 2 = unknown command (CI fails on both)
         std::wstring a = argv[1];
         if (a == L"--list") {
             Print(DumpHidCollections());
@@ -89,6 +114,7 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
             std::wstring strip = dot == std::wstring::npos ? out + L"-strip" : out.substr(0, dot) + L"-strip" + out.substr(dot);
             bool ok = tray::RenderTest(out) && taskbar::RenderTest(strip);
             Print(ok ? L"written " + out + L" and " + strip + L"\n" : L"failed\n");
+            rc = ok ? 0 : 1;
         } else if (a == L"--status") {
             taskbar::Init(GetModuleHandleW(nullptr), nullptr);
             Config cfg = Config::Load(false);
@@ -101,9 +127,10 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
             if (h) PostMessageW(h, WM_CLOSE, 0, 0);
         } else {
             Usage();
+            rc = 2;
         }
         fflush(stdout);
-        return 0;
+        return rc;
     }
 
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\WirelessBatteryLite");
