@@ -54,6 +54,8 @@ std::vector<HWND> g_bars;  // secondary taskbars to measure
 RECT g_widgets{};          // the Widgets button on g_primary (screen), empty = unknown
 std::vector<Span> g_spans;
 HANDLE g_wake = nullptr;   // auto-reset: wakes the measure thread early
+HANDLE g_thread = nullptr; // the measure thread, kept so Destroy can wait for it
+std::atomic<bool> g_quit{ false };
 DWORD g_createError = 0;   // why the last CreateWindowExW failed (diagnostics)
 std::atomic<int> g_passes{ 0};  // measure thread loops completed (diagnostics)
 std::atomic<long> g_uiaHr{ 0};   // IUIAutomation creation result (diagnostics)
@@ -185,6 +187,7 @@ DWORD WINAPI MeasureThread(LPVOID) {
     HWND btnBar = nullptr;
     for (;;) {
         WaitForSingleObject(g_wake, 5000);  // the Widgets weather text changes its width now and then
+        if (g_quit) break;
         HWND primary;
         std::vector<HWND> bars;
         {
@@ -227,7 +230,12 @@ DWORD WINAPI MeasureThread(LPVOID) {
             g_spans = std::move(spans);
         }
         g_passes++;
+        if (g_quit) break;
     }
+    if (btn) btn->Release();
+    if (uia) uia->Release();
+    CoUninitialize();
+    return 0;
 }
 
 RECT WidgetsButtonRect(HWND bar) {
@@ -525,16 +533,38 @@ void Init(HINSTANCE inst, HWND owner) {
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     wc.lpszClassName = kClass;
     RegisterClassExW(&wc);
+    g_quit = false;
     g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    HANDLE t = g_wake ? CreateThread(nullptr, 0, MeasureThread, nullptr, 0, nullptr) : nullptr;
-    if (t) CloseHandle(t);
+    g_thread = g_wake ? CreateThread(nullptr, 0, MeasureThread, nullptr, 0, nullptr) : nullptr;
 }
 
 void Destroy() {
+    g_quit = true;
     for (auto& s : g_strips)
         if (s.wnd && IsWindow(s.wnd)) DestroyWindow(s.wnd);
     g_strips.clear();
-    SetEvent(g_wake);  // the thread wakes to an empty work list, then idles
+    if (g_wake) SetEvent(g_wake);
+    // The measure thread may be inside a UI Automation call that waits for Explorer, which in turn may
+    // wait for this thread: pump messages while it finishes, but never wait for long. The loop that
+    // dispatched to the owner window is over by now; what is left to dispatch is harmless (Sync returns
+    // at once while g_quit is set).
+    if (g_thread) {
+        ULONGLONG until = GetTickCount64() + 1500;
+        while (WaitForSingleObject(g_thread, 0) != WAIT_OBJECT_0 && GetTickCount64() < until) {
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
+            MSG m;
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        }
+        CloseHandle(g_thread);
+        g_thread = nullptr;
+    }
+    if (g_wake) {
+        CloseHandle(g_wake);
+        g_wake = nullptr;
+    }
 }
 
 bool Alive() {
@@ -575,6 +605,7 @@ std::vector<MonitorOption> Monitors() {
 int MonitorCount() { return GetSystemMetrics(SM_CMONITORS); }
 
 void Sync() {
+    if (g_quit) return;  // shutting down: a timer message dispatched meanwhile must not make new strips
     // Explorer restarted, or a monitor went away: its child windows went with it.
     for (auto it = g_strips.begin(); it != g_strips.end();) {
         if (!IsWindow(it->bar) || !IsWindow(it->wnd)) {
