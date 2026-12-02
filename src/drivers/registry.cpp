@@ -7,6 +7,8 @@
 #include "../hid.h"
 #include "drivers.h"
 
+std::atomic<bool> g_pollCancel{false};
+
 std::vector<DeviceStatus> PollAllDevices() {
     PollContext ctx;
     ctx.colls = EnumHid();

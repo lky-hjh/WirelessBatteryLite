@@ -62,12 +62,13 @@ std::wstring Hex(const std::vector<BYTE>& b) {
 // active for the whole time must not starve the exchange: after kIdleMaxWaitMs the frame goes out anyway.
 bool WaitForIdle(ULONGLONG deadline) {
     ULONGLONG giveUp = (std::min)(deadline, GetTickCount64() + kIdleMaxWaitMs);
-    LASTINPUTINFO li{ sizeof(li) };
     for (;;) {
-        ULONGLONG now = GetTickCount64();
-        if (now >= giveUp) return true;
-        if (!GetLastInputInfo(&li)) return true;
-        if (now - li.dwTime >= kIdleMs) return true;
+        if (g_pollCancel || GetTickCount64() >= giveUp) return true;
+        LASTINPUTINFO li{ sizeof(li) };
+        // Both are 32-bit tick counts: their difference stays right across the wrap at 49.7 days of uptime
+        // (LASTINPUTINFO carries GetTickCount()'s value, not GetTickCount64()'s).
+        DWORD idle = GetLastInputInfo(&li) ? GetTickCount() - li.dwTime : kIdleMs;
+        if (idle >= kIdleMs) return true;
         Sleep(50);
     }
 }
@@ -98,6 +99,7 @@ bool ReadBattery(const HidColl& c, bool atkVariant, int& percent, bool& charging
     ULONGLONG nextSend = 0;
     d.Flush();
     for (;;) {
+        if (g_pollCancel) return false;  // the app is quitting: do not sit out the rest of the window
         ULONGLONG now = GetTickCount64();
         if ((LONGLONG)end - (LONGLONG)now <= 0) return false;
         if (now >= nextSend) {
@@ -279,13 +281,14 @@ std::wstring ProbeEvisionKeyboard() {
         d.Close();
         // The real exchange path, for comparison.
         LASTINPUTINFO li{ sizeof(li) };
-        GetLastInputInfo(&li);
+        DWORD idleBefore = 0;  // how long the user had been idle when the exchange began
+        if (GetLastInputInfo(&li)) idleBefore = GetTickCount() - li.dwTime;
         int percent = -1;
         bool charging = false;
         ULONGLONG t0 = GetTickCount64();
         bool ok = ReadBattery(*c, atkVariant, percent, charging);
-        swprintf(line, 256, L"  ReadBattery: %s percent=%d charging=%d (%llu ms), idle before=%llu ms\n", ok ? L"OK" : L"no reply",
-                 percent, charging ? 1 : 0, GetTickCount64() - t0, GetTickCount64() - t0 - li.dwTime);
+        swprintf(line, 256, L"  ReadBattery: %s percent=%d charging=%d (%llu ms), idle before=%lu ms\n", ok ? L"OK" : L"no reply",
+                 percent, charging ? 1 : 0, GetTickCount64() - t0, (unsigned long)idleBefore);
         out += line;
     }
     if (!found) out += L"  channel not found: receiver unplugged, or the keyboard is in Bluetooth mode\n";

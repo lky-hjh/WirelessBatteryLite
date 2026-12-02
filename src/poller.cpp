@@ -9,6 +9,7 @@ void Poller::Start(HWND msgWnd, int intervalSec) {
     intervalMs_ = intervalSec * 1000;
     wake_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // manual reset
     quit_ = false;
+    g_pollCancel = false;
     thread_ = std::thread([this] { Run(); });
 }
 
@@ -20,6 +21,7 @@ void Poller::RequestNow() {
 
 void Poller::Stop() {
     quit_ = true;
+    g_pollCancel = true;  // an exchange in progress gives up now instead of at its deadline
     if (wake_) SetEvent(wake_);
     if (thread_.joinable()) thread_.join();
     if (wake_) {
@@ -36,6 +38,8 @@ void Poller::Run() {
     std::map<std::wstring, Kept> last;
     for (;;) {
         ResetEvent(wake_);
+        g_pollCancel = false;  // before the quit check: Stop() either sees this poll coming, or its cancel stays set
+        if (quit_) return;
         std::vector<DeviceStatus> fresh = PollAllDevices();
         ULONGLONG now = GetTickCount64();
         std::vector<DeviceStatus> out;

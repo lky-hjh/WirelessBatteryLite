@@ -1,6 +1,11 @@
 #pragma once
+#include <atomic>
 #include <string>
 #include <vector>
+
+// Set while the owner of a poll is shutting down. Exchanges that can wait for seconds (a receiver that
+// answers late) check it and give up instead of running to their deadline. Cleared when a poll starts.
+extern std::atomic<bool> g_pollCancel;
 
 enum class DeviceKind { Other, Mouse, Headset, Keyboard, Gamepad, Phone };
 
