@@ -18,6 +18,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollMchose(ctx);
     PollMchoseG3(ctx);
     PollMchoseModern(ctx);
+    PollAjazzAj139(ctx);       // the G7 shares its dongle with the AJ139 family; nothing else knows A8A5 / A8A4
     PollRoyalKludge(ctx);
     PollLogitech(ctx);
     PollRazer(ctx);

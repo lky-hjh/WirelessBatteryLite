@@ -54,6 +54,7 @@ void PollKysona(PollContext& ctx);        // ATK / VXE mice on 373B dongles (Kys
 void PollMchose(PollContext& ctx);       // MCHOSE L7 / M7 / A7 / K7 families (VID 5253)
 void PollMchoseG3(PollContext& ctx);      // MCHOSE G3 V2 (VID 3837)
 void PollMchoseModern(PollContext& ctx); // MCHOSE K7 V2 Ultra+ and other new-family mice (3837 receiver)
+void PollAjazzAj139(PollContext& ctx);    // MCHOSE G7, AJAZZ AJ139 V2 MC and siblings on the shared 2255 dongle (A8A5 / A8A4)
 void PollRoyalKludge(PollContext& ctx);  // Royal Kludge MG6 Pro (VID 2E3C, QiWang protocol)
 void PollLogitech(PollContext& ctx);     // HID++ 1.0 / 2.0: Unifying, Bolt, Lightspeed, Bluetooth
 void PollRazer(PollContext& ctx);        // Razer feature-report protocol

@@ -147,3 +147,11 @@ icons=per_device        ; per_device | lowest_only
 - 踩坑：**exe 必须带声明 Win10/11 supportedOS 的清单**，否则系统按旧版程序对待，分层子窗口创建直接失败（返回空、错误码 0）。`res/app.manifest` 已补。
 - 踩坑：任何在非消息循环线程里创建这些子窗口又 `Sleep` 的代码（如 `--status`）会让资源管理器卡住，必须边等边泵消息。
 - 同机验证（`--status`）：Win11 25H2 双屏 150%，主屏条可见在托盘左侧，副屏条可见在时钟左侧。
+
+**追加（2026-12-03）：迈从 G7**
+
+`--poll` 对插着的 G7 没反应：接收器是 `A8A5:2255`，产品名 "MCHOSE G7"，三个迈从驱动都不认识这个 VID。它是和 AJAZZ AJ139 V2 MC 等共用的方案，上游 `misc_mice.cpp` 有现成的 `PollAjazzAj139`，裁剪时没搬过来。
+
+- 协议：集合 `FF01:0010`，64 字节无编号报文，请求 `55 30 A5 2E 2E`，回包 `AA 30 A5 2E 0A 00 00 00 <电量> <充电>`。两个来源对校验字节说法不一（2E / 0B+01 01），G7 实测两种都答，30–190 ms。
+- 新增 `src/drivers/ajazz_aj139.cpp`，挂在 `PollMchoseModern` 之后。本机验证：`MCHOSE G7 · 2.4 GHz receiver · 46%`。
+- 顺带：`--poll` 没结果时会列出"有厂商集合但没读数"的候选设备，以后加设备先看它。

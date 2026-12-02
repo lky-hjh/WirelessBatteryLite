@@ -24,6 +24,7 @@ Windows 10/11 小程序：显示无线鼠标 / 键盘 / 耳机的电量。可以
 | ATK | V75X 键盘（接收器 320F:5088 / 有线 320F:5055） | Evision report 04 |
 | **WOB** | **Rainy75 键盘（接收器 320F:5088 / 有线 320F:5055）** | Evision report 04，命令 1A |
 | 迈从 MCHOSE | L7 / M7 / A7 / K7 系列鼠标，G3 V2，K7 V2 Ultra+；K99 V2 / G75 Pro / X75 等键盘 | 厂商 feature report |
+| **迈从 MCHOSE** | **G7 鼠标（接收器 A8A5:2255）**；同 PID 的 AJAZZ AJ139 V2 MC 等 | 55 30 A5 状态查询 |
 | RK | MG6 Pro（接收器 2E3C:00A6 / 00E6，有线 00A5 / 00E5） | QiWang |
 | 罗技 | Unifying / Bolt / Lightspeed / 蓝牙 / 有线鼠标键盘 | HID++ 1.0 / 2.0 |
 | 雷蛇 | 无线鼠标键盘 | feature report |
@@ -110,6 +111,7 @@ GPL-3.0-or-later（继承自上游项目）。`src/hid.*`、各厂商驱动、`r
 | `src/hid.h` | 小幅修改 |
 | `src/main.cpp`、`src/drivers/drivers.h`、`res/app.rc`、`res/app.manifest` | 基于上游文件重写 |
 | `src/drivers/kysona.cpp`、`src/drivers/atk_bitmouse.cpp` | 裁剪修改（只保留 ATK 接收器相关部分） |
+| `src/drivers/ajazz_aj139.cpp` | 裁剪修改（取自上游 `misc_mice.cpp` 的 `PollAjazzAj139`；名称改用设备自己的产品字符串，先试上次成功的请求变体） |
 | `src/tray.*`、`src/taskbar.*` | 新写；`taskbar.cpp` 的挂载机制参考上游 `widget.cpp` |
 | 其余文件（`config.*`、`poller.*`、`device.h`、`bmp.h`、`registry.cpp`、`evision_keyboard.cpp`） | 新增 |
 
