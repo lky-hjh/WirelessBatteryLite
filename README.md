@@ -2,6 +2,8 @@
 
 # WirelessBattery Lite
 
+**下载**：[Releases](https://github.com/lky-hjh/WirelessBatteryLite/releases/latest) 里的单个 `WirelessBatteryLite.exe`，放到当前用户可写的目录双击即可，不需要安装。
+
 Windows 10/11 小程序：显示无线鼠标 / 键盘 / 耳机的电量。可以显示在系统托盘（每设备一个图标），
 也可以像原版一样显示在任务栏里（时钟左边的「图标 + 电量」），并且可以选在哪块显示器的任务栏上显示。
 纯 C++17 + Win32，无运行时依赖，不需要厂商驱动软件。
