@@ -367,7 +367,12 @@ void ShowMenu() {
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | Checked(g_cfg->lowestOnly), kIdLowestOnly, L"只显示电量最低的设备");
     AppendMenuW(m, MF_STRING | Checked(g_cfg->balloons), kIdBalloons, L"低电量气泡通知");
-    AppendMenuW(m, MF_STRING | Checked(g_cfg->trayIcons), kIdTrayIcons, L"托盘图标也显示电量");
+    // While no strip is visible the icons are the only way to see the levels, so they stay on and the item says so
+    // instead of looking stuck.
+    bool stripUp = taskbar::Alive();
+    bool iconsOn = g_cfg->trayIcons || !stripUp;
+    AppendMenuW(m, MF_STRING | Checked(iconsOn) | (stripUp ? 0 : MF_DISABLED), kIdTrayIcons, L"托盘图标也显示电量");
+    if (!stripUp) AppendMenuW(m, MF_STRING | MF_DISABLED, 0, L"    任务栏条不可见，图标保留");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     // Which taskbars carry the battery strip.
     HMENU sub = CreateMenu();

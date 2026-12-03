@@ -201,8 +201,10 @@ DWORD WINAPI MeasureThread(LPVOID) {
         }
         btnBar = primary;
         RECT r{};
+        // Created whether or not a strip sits on the main taskbar: with "show = <one monitor>" there is no
+        // primary strip at all, yet the secondary bars still have to be measured.
+        if (!uia) g_uiaHr = CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, __uuidof(IUIAutomation), (void**)&uia);
         if (primary && IsWindow(primary)) {
-            if (!uia) g_uiaHr = CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, __uuidof(IUIAutomation), (void**)&uia);
             if (uia && !btn) {  // found once per taskbar; its rectangle is re-read below
                 IUIAutomationElement* root = nullptr;
                 if (SUCCEEDED(uia->ElementFromHandle(primary, &root)) && root) {
@@ -759,8 +761,14 @@ std::wstring DebugText() {
     // Wait while pumping messages: Explorer sends messages to our child windows and waits for answers, and
     // the measure thread's UI Automation calls wait for Explorer. A plain Sleep() here deadlocks the taskbar.
     {
-        ULONGLONG until = GetTickCount64() + 4000;  // the first UI Automation lookup is slow (COM start-up, then Explorer)
+        // The first UI Automation lookup is slow (COM start-up, then Explorer), and the measure thread only
+        // learns about secondary bars after the first sync: give it a second pass before judging placement.
+        ULONGLONG until = GetTickCount64() + 9000;
         while (GetTickCount64() < until) {
+            {  // stop as soon as every bar we asked about has been measured
+                std::lock_guard<std::mutex> l(g_lock);
+                if (g_passes >= 2 && g_spans.size() >= g_bars.size() && !g_bars.empty()) break;
+            }
             MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
             MSG m;
             while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
@@ -791,6 +799,18 @@ std::wstring DebugText() {
     add(L"strip class registered: %s  last create error: %lu\n", GetClassInfoW(g_inst, kClass, &wcc) ? L"yes" : L"no",
         g_createError);
     for (const auto& mo : Monitors()) add(L"secondary taskbar: %s  id=%s\n", mo.label.c_str(), mo.id.c_str());
+    for (HWND b : SecondaryTaskbars()) {  // what the strip has to hang itself under, and whether it passes the XAML check
+        RECT r{};
+        GetWindowRect(b, &r);
+        add(L"secondary bar %p [%ld,%ld,%ld,%ld] xaml=%s children:", (void*)b, r.left, r.top, r.right, r.bottom,
+            IsXamlTaskbar(b) ? L"yes" : L"no");
+        for (HWND c = FindWindowExW(b, nullptr, nullptr, nullptr); c; c = FindWindowExW(b, c, nullptr, nullptr)) {
+            wchar_t cls[128] = {};
+            GetClassNameW(c, cls, 128);
+            add(L"\n  %s %s", cls, IsWindowVisible(c) ? L"(visible)" : L"(hidden)");
+        }
+        out += L"\n";
+    }
 
     RECT wb{};
     std::vector<Span> spans;
