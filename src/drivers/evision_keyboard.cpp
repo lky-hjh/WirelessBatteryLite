@@ -73,6 +73,21 @@ bool WaitForIdle(ULONGLONG deadline) {
     }
 }
 
+// True when a frame is byte-for-byte the request that was just written, zero-padded to the report
+// length -- i.e. the receiver echoing it back (or an empty answer), not a battery reply. Such a frame
+// passes every check below and its [8] reads as 0 %, so it has to be dropped explicitly. A real reply
+// always differs in at least one byte: the percent, the charging flag or the status byte. The cost is
+// that a genuine "0 % and not charging" answer is indistinguishable from an echo and is skipped too,
+// which is the safe direction: the last reading is kept instead of showing a false 0 %.
+bool IsEchoOfRequest(const std::vector<BYTE>& frame, const std::vector<BYTE>& req) {
+    if (frame.size() < req.size()) return false;
+    for (size_t i = 0; i < frame.size(); i++) {
+        BYTE want = i < req.size() ? req[i] : 0;
+        if (frame[i] != want) return false;
+    }
+    return true;
+}
+
 // One request; on the receiver it is repeated every kResendMs until the deadline.
 bool ReadBattery(const HidColl& c, bool atkVariant, int& percent, bool& charging) {
     HidDev d;
@@ -114,6 +129,7 @@ bool ReadBattery(const HidColl& c, bool atkVariant, int& percent, bool& charging
         std::vector<BYTE> r;
         int n = d.Read(r, left);
         if (n < 10 || r[0] != 0x04 || r[3] != 0x1A) continue;
+        if (IsEchoOfRequest(r, req)) continue;  // our own request coming back: not a reply
         if (r[7] == 0xFE || r[7] == 0xFF) return false;  // rejected
         if (r[8] > 100) continue;
         if (atkVariant) {
@@ -196,7 +212,11 @@ void PollEvisionKeyboard(PollContext& ctx) {
         s.via = cable ? L"USB cable" : L"2.4 GHz receiver";
         s.graceSec = 1800;
         if (ask && percent < 0) {
-            s.asleep = true;  // no reply: asleep, off, busy or the user is typing; keep the last value
+            // No reply this time (asleep, off, busy or the user is typing): keep showing the last
+            // reading instead of dropping to "--". percent stays -1 only when nothing was ever read.
+            s.percent = cache.percent;
+            s.charging = cache.charging;
+            s.asleep = true;
         } else {
             s.percent = ask ? percent : cache.percent;
             s.charging = ask ? charging : cache.charging;
